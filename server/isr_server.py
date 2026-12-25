@@ -1,6 +1,7 @@
 import logging
 import os
 import uuid
+from pathlib import Path
 from typing import Any
 
 import httpx2
@@ -32,6 +33,9 @@ class SymbolicRegressionServer:
         # job_id -> last response body the ISR API returned for that job
         self.jobs: dict[str, dict] = {}
         self.api_url: str = os.getenv("ISR_API_URL", "http://isr-fitfunc:8000").rstrip("/")
+        # submit_regression_by_path may only read files inside this directory; unset disables the tool.
+        data_dir = os.getenv("ISR_DATA_DIR")
+        self.data_dir: Path | None = Path(data_dir).resolve() if data_dir else None
 
         self._register_tools()
 
@@ -54,6 +58,18 @@ class SymbolicRegressionServer:
         except (ValueError, TypeError, AttributeError):
             raise ValueError(f"Invalid job_id: {job_id!r}") from None
         return job_id
+
+    def _resolve_data_path(self, path: str) -> Path:
+        """
+        Resolve path (relative to the data directory, or absolute) and ensure it lies inside the data directory.
+        Symlinks and ".." are resolved first, so neither can point outside it. Raises PermissionError otherwise.
+        """
+        if self.data_dir is None:
+            raise PermissionError("Reading files is disabled: set ISR_DATA_DIR to the directory holding the samples")
+        resolved = (self.data_dir / path).resolve()   # an absolute path replaces data_dir in the join
+        if not resolved.is_relative_to(self.data_dir):
+            raise PermissionError(f"{path!r} is outside the data directory")
+        return resolved
 
     def _request(self, method: str, path: str, **kwargs) -> tuple[httpx2.Response | None, dict | None]:
         """
@@ -156,13 +172,19 @@ class SymbolicRegressionServer:
     def submit_regression_by_path(self, path: str) -> dict:
         """
         Start an interdependent symbolic regression run on sample points loaded from a file and return its job id.
-        The path is read on the machine running this MCP server.
+        The path is relative to the server's data directory; files outside it cannot be read.
         Supported formats: .json, .jsonl/.ndjson, .npy, .npz, .csv/.tsv, .txt, .pt/.pth/.bin,
         holding X0, y0, X1, y1 or points_ind = [X0, y0], points_dep = [X1, y1].
         Poll the result with get_job_status.
         """
         try:
-            samples = SampleLoader(path).load()
+            resolved = self._resolve_data_path(path)
+        except PermissionError as e:
+            logger.warning("Refused to read %r: %s", path, e)
+            return rh.create_submit_error_response(error="forbidden_path", detail=str(e))
+
+        try:
+            samples = SampleLoader(str(resolved)).load()
         except (OSError, ValueError, ImportError, NotImplementedError) as e:
             return rh.create_submit_error_response(error="invalid_input", detail=str(e))
         return self._submit_regression(*samples)

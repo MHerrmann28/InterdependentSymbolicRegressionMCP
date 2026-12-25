@@ -23,6 +23,12 @@ ENV NVIDIA_VISIBLE_DEVICES=all \
 
 COPY --chown=mcpuser:mcpuser . .
 
+# submit_regression_by_path only reads files inside ISR_DATA_DIR. The image ships the example
+# data there (owned by root, so read-only for mcpuser); mount your own data over it read-only:
+#   docker run -i --rm -v "/path/to/samples:/data:ro" isr-mcp
+ENV ISR_DATA_DIR=/data
+COPY example_data /data
+
 USER mcpuser
 
 # MCP over stdio: start the container with `docker run -i`.

@@ -9,3 +9,7 @@ Dockerfile
 .dockerignore
 checkpoints
 .env
+tests
+pytest.ini
+requirements-dev.txt
+.pytest_cache
