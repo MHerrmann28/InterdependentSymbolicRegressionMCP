@@ -1,4 +1,6 @@
 # InterdependentSymbolicRegressionMCP
+[![Tests](https://github.com/MHerrmann28/InterdependentSymbolicRegressionMCP/actions/workflows/tests.yml/badge.svg)](https://github.com/MHerrmann28/InterdependentSymbolicRegressionMCP/actions/workflows/tests.yml)
+
 This project lets AI Agents execute the Interdependent Symbolic Regression framework, available at [ISR](https://github.com/MHerrmann28/InterdependentSymbolicRegression), to search for two coupled symbolic expressions for the given data.
 Additionally, AI Agents can search and store encountered datapoints and expressions in a local database either to fully skip the framework or to suggest similar expression pairs.
 
