@@ -1,5 +1,4 @@
 """End-to-end tests: start the real MCP server as a subprocess and talk to it over stdio, like Claude does."""
-import json
 import os
 import sys
 from contextlib import asynccontextmanager
@@ -8,13 +7,9 @@ import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from tests.conftest import REPO_ROOT
+from tests.conftest import REPO_ROOT, SERVER_SCRIPT, TOOL_NAMES, call_tool
 
 pytestmark = pytest.mark.anyio
-
-SERVER_SCRIPT = REPO_ROOT / "server" / "isr_server.py"
-TOOL_NAMES = {"check_isr_ready", "submit_regression_by_points", "submit_regression_by_path",
-              "get_job_status", "list_jobs"}
 
 
 @asynccontextmanager
@@ -22,22 +17,11 @@ async def mcp_session(api_url: str):
     params = StdioServerParameters(
         command=sys.executable,
         args=[str(SERVER_SCRIPT)],
-        env={**os.environ, "ISR_API_URL": api_url, "PYTHONPATH": str(REPO_ROOT)},
+        env={**os.environ, "ISR_API_URL": api_url, "PYTHONPATH": str(REPO_ROOT), "MCP_TRANSPORT": "stdio"},
     )
     async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
         await session.initialize()
         yield session
-
-
-async def call_tool(session: ClientSession, name: str, **arguments) -> dict:
-    """Call a tool and return its result as a dict."""
-    result = await session.call_tool(name, arguments)
-    assert not result.is_error, result.content
-    if result.structured_content is not None:
-        content = result.structured_content
-        # Some SDK versions wrap non-object results as {"result": ...}.
-        return content["result"] if set(content) == {"result"} else content
-    return json.loads(result.content[0].text)
 
 
 async def test_all_tools_are_registered_with_descriptions(fake_isr):

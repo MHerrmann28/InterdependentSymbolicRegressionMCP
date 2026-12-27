@@ -29,6 +29,14 @@ COPY --chown=mcpuser:mcpuser . .
 ENV ISR_DATA_DIR=/data
 COPY example_data /data
 
+# Transport: stdio by default (`docker run -i`). With MCP_TRANSPORT=http the server listens on
+# port 8001 inside the container; publish it to localhost only, as it has no authentication yet:
+#   docker run -d -e MCP_TRANSPORT=http -p 127.0.0.1:8001:8001 isr-mcp
+ENV MCP_TRANSPORT=stdio \
+    MCP_HOST=0.0.0.0 \
+    MCP_PORT=8001
+EXPOSE 8001
+
 USER mcpuser
 
 # MCP over stdio: start the container with `docker run -i`.

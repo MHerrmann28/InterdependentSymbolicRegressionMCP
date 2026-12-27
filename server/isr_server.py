@@ -6,10 +6,13 @@ from typing import Any
 
 import httpx2
 from mcp.server.mcpserver import MCPServer
+from starlette.requests import Request
+from starlette.responses import JSONResponse
 
 import utils.response_handling as rh
 from utils.configure_logging import configure_logging
 from utils.sample_loader import SampleLoader, validate_samples
+from utils.connection_handling import transport_from_env, http_options_from_env
 
 
 # Hardcoded instead of __name__: run as a script this module is "__main__",
@@ -38,6 +41,8 @@ class SymbolicRegressionServer:
         self.data_dir: Path | None = Path(data_dir).resolve() if data_dir else None
 
         self._register_tools()
+        # Only served by the HTTP transport, e.g. for container health checks.
+        self.server.custom_route("/health", methods=["GET"])(self._health)
 
     def _register_tools(self):
         for name in dir(self):
@@ -46,7 +51,21 @@ class SymbolicRegressionServer:
                 self.server.tool()(method)
 
     def run(self):
-        self.server.run()
+        """Serve over the transport chosen by MCP_TRANSPORT."""
+        transport = transport_from_env()
+        if transport == "stdio":
+            self.server.run("stdio")
+        else:
+            options = http_options_from_env()
+            logger.info("Serving MCP over HTTP at http://%s:%s/mcp (allowed hosts: %s)",
+                        options["host"], options["port"],
+                        ", ".join(options["transport_security"].allowed_hosts))
+            self.server.run("streamable-http", **options)
+
+    @staticmethod
+    async def _health(request: Request) -> JSONResponse:
+        """Liveness of this MCP server (not of the ISR API: use the check_isr_ready tool for that)."""
+        return JSONResponse({"status": "ok"})
 
     # ------------------------------------------------------------------ helpers
 
@@ -221,7 +240,7 @@ class SymbolicRegressionServer:
     @tool
     def list_jobs(self) -> dict:
         """
-        List all jobs submitted or queried in this session, mapped to the last response the ISR server sent for each.
+        List all jobs submitted or queried through this server, mapped to the last response the ISR server sent for each.
         These are cached snapshots: call get_job_status for a job's current state.
         """
         return self.jobs
