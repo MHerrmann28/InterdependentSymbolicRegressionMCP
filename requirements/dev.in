@@ -1,0 +1,5 @@
+# Development and test dependencies, on top of base.in.
+# Pinned to the same versions as base.txt via the constraint below; see base.in.
+-r base.in
+-c base.txt
+pytest>=8

@@ -8,8 +8,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /isr_mcp
 
-COPY requirements.txt .
-RUN pip install -r requirements.txt
+COPY requirements/base.txt requirements/
+RUN pip install -r requirements/base.txt
 
 
 ARG UID=1000
@@ -39,5 +39,4 @@ EXPOSE 8001
 
 USER mcpuser
 
-# MCP over stdio: start the container with `docker run -i`.
 ENTRYPOINT ["python", "server/isr_server.py"]

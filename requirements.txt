@@ -1,4 +1,0 @@
-mcp>=2.0
-numpy
-pandas
-httpx2

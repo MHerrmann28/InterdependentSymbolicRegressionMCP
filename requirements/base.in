@@ -1,0 +1,8 @@
+# Direct runtime dependencies: edit this file, not base.txt.
+# base.txt pins these and everything they depend on to exact versions. After editing,
+# regenerate base.txt and dev.txt from the repo root with:
+#   docker run --rm -v "${PWD}:/w" -w /w ghcr.io/astral-sh/uv:0.14.0-python3.13-trixie-slim sh requirements/lock.sh
+mcp>=2.4,<3
+httpx2>=2.18,<3
+numpy>=2,<3
+pandas>=2,<4

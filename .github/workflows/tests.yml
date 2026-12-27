@@ -34,13 +34,37 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: requirements*.txt
+          cache-dependency-path: requirements/*.txt
 
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+        run: pip install -r requirements/dev.txt
 
       - name: Run tests
         run: python -m pytest -v
+
+  lockfiles:
+    name: Lock files up to date
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Regenerate the lock files
+        # Same command as requirements/lock.sh documents; keep the uv version in sync with it.
+        # uv keeps the committed pins, so this only changes something if a *.in file changed
+        # without the lock files being regenerated (or a lock file was edited by hand).
+        run: >
+          docker run --rm -v "$PWD:/w" -w /w ghcr.io/astral-sh/uv:0.14.0-python3.13-trixie-slim
+          sh requirements/lock.sh
+
+      - name: Fail if they differ from the committed ones
+        run: |
+          if ! git diff --exit-code -- requirements/; then
+            echo "::error::requirements/*.txt do not match requirements/*.in. Run requirements/lock.sh and commit the result."
+            exit 1
+          fi
 
   docker:
     name: Docker image
@@ -59,4 +83,4 @@ jobs:
         # user may not write to the checked-out folder.
         run: >
           docker run --rm -v "$PWD:/isr_mcp" --entrypoint sh isr-mcp:ci
-          -c "pip install -q --user -r requirements-dev.txt && python -m pytest -p no:cacheprovider"
+          -c "pip install -q --user -r requirements/dev.txt && python -m pytest -p no:cacheprovider"

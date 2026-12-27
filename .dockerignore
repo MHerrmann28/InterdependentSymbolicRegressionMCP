@@ -11,5 +11,8 @@ checkpoints
 .env
 tests
 pytest.ini
-requirements-dev.txt
 .pytest_cache
+# only base.txt is needed in the image
+requirements/*.in
+requirements/dev.txt
+requirements/lock.sh
