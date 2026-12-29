@@ -15,9 +15,9 @@ updates:
       python-dependencies:   # one PR for all Python updates instead of one per package
         patterns: ["*"]
 
-  # The base image in the Dockerfile (python:3.13-slim).
+  # The base image in docker/Dockerfile (python:3.13-slim).
   - package-ecosystem: "docker"
-    directory: "/"
+    directory: "/docker"
     schedule:
       interval: "weekly"
 

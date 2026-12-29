@@ -1,0 +1,86 @@
+# The full stack: the ISR fit-function API and the MCP server in front of it.
+# Run from the repository root (or `cd docker` and leave out the docker/ prefixes):
+#
+#   docker compose -f docker/compose.yaml up -d                                   # real ISR on CPU
+#   docker compose -f docker/compose.yaml -f docker/compose.gpu.yaml up -d        # real ISR on an NVIDIA GPU
+#   docker compose -f docker/compose.yaml -f docker/compose.mock.yaml up -d       # fake ISR, no image or weights needed
+#
+# Then connect a client to http://127.0.0.1:8001/mcp, e.g.
+#   claude mcp add --transport http isr http://127.0.0.1:8001/mcp
+#
+# The real ISR needs its model weights (IndModel.pth, DepModel.pth) from
+# https://huggingface.co/HerMorTU/InterdependentSymbolicRegression in checkpoints/ at the
+# repository root, or set ISR_CHECKPOINTS to their folder in docker/.env (compose reads the .env
+# next to this file by itself; see docker/.env.example). The `checkpoints` service checks for them
+# first and stops the start-up with a clear message if they are missing. The first start builds
+# the ISR image from GitHub, which takes a while.
+#
+# Your own samples: set ISR_DATA to their folder (mounted read-only at /data; the
+# submit_regression_by_path tool can read nothing else).
+# Relative paths in this file and in docker/.env are relative to this docker/ folder:
+# prefer absolute paths for ISR_CHECKPOINTS and ISR_DATA.
+
+name: isr
+
+services:
+  # Fails fast, with a message saying what to do, when the model weights are missing.
+  # (Docker would otherwise mount an empty folder and the ISR would never become ready.)
+  checkpoints:
+    image: python:3.13-slim
+    volumes:
+      - ${ISR_CHECKPOINTS:-../checkpoints}:/checkpoints:ro
+    command:
+      - python
+      - -c
+      - |
+        import pathlib, sys
+        missing = [f for f in ("IndModel.pth", "DepModel.pth") if not pathlib.Path("/checkpoints", f).is_file()]
+        if missing:
+            sys.exit("Model weights missing in ISR_CHECKPOINTS (default: checkpoints/ in the repository root): " + ", ".join(missing)
+                     + ". Download them from https://huggingface.co/HerMorTU/InterdependentSymbolicRegression")
+        print("Model weights found")
+
+  isr-fitfunc:
+    build:
+      context: https://github.com/MHerrmann28/InterdependentSymbolicRegression.git#main
+      dockerfile: docker/Dockerfile
+    image: isr-api
+    volumes:
+      - ${ISR_CHECKPOINTS:-../checkpoints}:/isr/checkpoints:ro
+    shm_size: 2g
+    # No published port: only the MCP server talks to the ISR, over the compose network.
+    healthcheck:
+      # /ready rather than the image's /health: ready means the networks are loaded.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 300s
+      retries: 3
+    depends_on:
+      checkpoints:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  mcp:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: isr-mcp
+    environment:
+      MCP_TRANSPORT: http
+      ISR_API_URL: http://isr-fitfunc:8000
+    ports:
+      # Localhost only: the server has no authentication yet.
+      - "127.0.0.1:8001:8001"
+    volumes:
+      - ${ISR_DATA:-../example_data}:/data:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    depends_on:
+      isr-fitfunc:
+        condition: service_healthy
+    restart: unless-stopped

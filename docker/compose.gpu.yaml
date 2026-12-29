@@ -1,0 +1,11 @@
+# Runs the real ISR on NVIDIA GPUs (needs the NVIDIA Container Toolkit):
+#   docker compose -f docker/compose.yaml -f docker/compose.gpu.yaml up -d
+services:
+  isr-fitfunc:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

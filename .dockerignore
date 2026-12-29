@@ -1,14 +1,16 @@
 .git
 .gitignore
+.github
 .idea
 **/__pycache__
 **/*.pyc
 .venv
 venv
-Dockerfile
 .dockerignore
+# Dockerfile and compose files (and docker/.env with local paths)
+docker
 checkpoints
-.env
+**/.env
 tests
 pytest.ini
 .pytest_cache
@@ -16,3 +18,6 @@ pytest.ini
 requirements/*.in
 requirements/dev.txt
 requirements/lock.sh
+# docs are not needed in the image
+docs
+.superpowers

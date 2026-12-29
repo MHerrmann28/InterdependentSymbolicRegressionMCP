@@ -76,7 +76,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Build the image
-        run: docker build -t isr-mcp:ci .
+        run: docker build -f docker/Dockerfile -t isr-mcp:ci .
 
       - name: Run the tests inside the image
         # Same command as running the tests locally. The cache is off because the container
@@ -84,3 +84,40 @@ jobs:
         run: >
           docker run --rm -v "$PWD:/isr_mcp" --entrypoint sh isr-mcp:ci
           -c "pip install -q --user -r requirements/dev.txt && python -m pytest -p no:cacheprovider"
+
+  compose:
+    name: Compose stack (mock ISR)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COMPOSE_FILE: docker/compose.yaml:docker/compose.mock.yaml   # same as -f ... -f ...
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements/*.txt
+
+      - name: Install the test client
+        run: pip install -r requirements/dev.txt
+
+      - name: Start the stack
+        run: docker compose up -d --build --wait
+
+      - name: Run the end-to-end test against it
+        env:
+          ISR_MCP_URL: http://127.0.0.1:8001/mcp
+        run: python -m pytest tests/test_compose_stack.py -v
+
+      - name: Show the container logs
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down

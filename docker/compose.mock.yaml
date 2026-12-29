@@ -1,0 +1,21 @@
+# Replaces the real ISR with the fake one from server/mock_isr.py: no ISR image, no model
+# weights, no GPU. Jobs finish after MOCK_COMPLETE_AFTER_S seconds with a fixed result.
+#   docker compose -f docker/compose.yaml -f docker/compose.mock.yaml up -d
+# List this file last: a file after it (e.g. compose.gpu.yaml) would add its settings back.
+services:
+  checkpoints:
+    profiles: [real-isr]   # not needed without the real ISR, so never started here
+  isr-fitfunc:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: isr-mock
+    entrypoint: ["python", "server/mock_isr.py"]
+    environment:
+      MOCK_COMPLETE_AFTER_S: "3"
+    volumes: !reset []
+    shm_size: !reset null
+    deploy: !reset {}
+    depends_on: !reset {}
+    healthcheck:
+      start_period: 10s

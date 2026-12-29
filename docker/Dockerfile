@@ -1,3 +1,6 @@
+# Build from the repository root (the build context is the whole repository):
+#   docker build -f docker/Dockerfile -t isr-mcp .
+# or use the compose files next to this one.
 FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

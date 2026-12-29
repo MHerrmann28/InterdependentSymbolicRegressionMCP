@@ -110,7 +110,14 @@ def test_get_job_status_returns_result(isr_server, fake_isr):
 
     assert result["job_status"] == "done"
     assert result["body"]["result"] == ["x", "2*x"]
-    # The job id must reach the API unchanged (it used to lose its dashes).
+    assert fake_isr.requests[-1][1] == f"/v1/fits/{job_id}"
+
+
+@pytest.mark.parametrize("job_id", [uuid.uuid4().hex, str(uuid.uuid4())], ids=["hex", "dashed"])
+def test_job_id_reaches_the_api_unchanged(isr_server, fake_isr, job_id):
+    # Both UUID spellings are accepted, and neither is rewritten (ids used to lose their dashes).
+    fake_isr.jobs[job_id] = {"job_id": job_id, "state": "queued"}
+    assert isr_server.get_job_status(job_id)["job_status"] == "queued"
     assert fake_isr.requests[-1][1] == f"/v1/fits/{job_id}"
 
 
