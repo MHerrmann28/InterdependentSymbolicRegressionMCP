@@ -20,9 +20,10 @@ points_ind = [X0, y0], points_dep = [X1, y1].
 .jsonl/.ndjson  Either one object per line (all objects merged, e.g. {"X0": [...]}),
                 or 4 lines each holding one list in the order X0, y0, X1, y1.
 .npz            Archive with the arrays stored under the keys above.
-.npy            Pickled dict with the keys above, or an object array / sequence of 4
-                arrays in the order X0, y0, X1, y1.
-.pt/.pth/.bin   torch.save'd dict with the keys above, or a tuple/list of 4 tensors/arrays.
+.npy            A plain numeric array with 4 rows in the order X0, y0, X1, y1 (so both
+                datasets have the same length). Pickled objects are refused.
+.pt/.pth/.bin   torch.save'd dict with the keys above, or a tuple/list of 4 tensors/lists
+                (loaded with weights_only=True, so no arbitrary objects).
 .csv/.tsv       Four columns X0, y0, X1, y1. Since the two datasets can differ in length,
                 the shorter pair is padded with empty cells, which are dropped on load.
 .txt            Either named assignments ("X0 = [...]", "points_ind: [[...], [...]]",
@@ -131,11 +132,14 @@ class SampleLoader:
     # ------------------------------------------------------------------ loaders
 
     def _load_npy_file(self):
-        data = np.load(self.path, allow_pickle=True)
-        # A dict saved with np.save comes back as a 0-d object array.
-        if data.dtype == object and data.shape == ():
-            data = data.item()
-        return data
+        # Never unpickle: a pickled .npy file could run arbitrary code when loaded.
+        try:
+            return np.load(self.path, allow_pickle=False)
+        except ValueError as e:
+            raise ValueError(
+                ".npy files must hold a plain numeric array (4 rows X0, y0, X1, y1); pickled "
+                "objects such as dicts are not loaded for security reasons. Use .npz or .json instead."
+            ) from e
 
     def _load_npz_file(self):
         with np.load(self.path, allow_pickle=False) as data:
@@ -160,7 +164,8 @@ class SampleLoader:
             import torch
         except ImportError as e:
             raise ImportError("PyTorch is required to load .pt/.pth/.bin files") from e
-        data = torch.load(self.path, map_location="cpu", weights_only=False)
+        # weights_only=True: tensors and plain containers only, no arbitrary pickled objects.
+        data = torch.load(self.path, map_location="cpu", weights_only=True)
 
         def to_numpy(v):
             return v.detach().cpu().numpy() if isinstance(v, torch.Tensor) else v

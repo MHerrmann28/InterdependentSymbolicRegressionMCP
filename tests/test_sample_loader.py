@@ -1,5 +1,7 @@
 """Tests for utils/sample_loader.py: file formats and input validation."""
 import json
+import sys
+import types
 
 import numpy as np
 import pytest
@@ -24,7 +26,6 @@ FORMATS = [
     pytest.param("s.jsonl", _text('{"X0": [1, 2], "y0": [3, 4]}\n{"X1": [5], "y1": [6]}\n'), id="jsonl-objects"),
     pytest.param("s.ndjson", _text("[1, 2]\n[3, 4]\n[5]\n[6]\n"), id="ndjson-lists"),
     pytest.param("s.npz", lambda path: np.savez(path, **SAMPLES), id="npz"),
-    pytest.param("s.npy", lambda path: np.save(path, SAMPLES, allow_pickle=True), id="npy-dict"),
     pytest.param("s.csv", _text("X0,y0,X1,y1\n1,3,5,6\n2,4,,\n"), id="csv-padded"),
     pytest.param("s.tsv", _text("x_0\ty_0\tx_1\ty_1\n1\t3\t5\t6\n2\t4\t\t\n"), id="tsv-underscore-keys"),
     pytest.param("s.txt", _text("X_0 = [1, 2]\ny_0 = [3, 4]\nX_1: [5]\ny_1: [6]\n"), id="txt-assignments"),
@@ -64,6 +65,38 @@ def test_npz_with_pickled_objects_is_rejected(tmp_path):
     np.savez(path, X0=obj, y0=obj, X1=obj, y1=obj)
     with pytest.raises(ValueError, match="allow_pickle"):
         SampleLoader(str(path)).load()
+
+
+def test_npy_with_pickled_objects_is_rejected(tmp_path):
+    # Same reason as for .npz: a pickled .npy file (e.g. a saved dict) could run code on load.
+    path = tmp_path / "evil.npy"
+    np.save(path, SAMPLES, allow_pickle=True)
+    with pytest.raises(ValueError, match="pickle"):
+        SampleLoader(str(path)).load()
+
+
+def test_npy_numeric_array_loads(tmp_path):
+    # Without pickle, .npy holds one plain array: 4 rows X0, y0, X1, y1 of equal length.
+    path = tmp_path / "s.npy"
+    np.save(path, np.array([[1, 2], [3, 4], [5, 6], [7, 8]], dtype=float))
+    assert SampleLoader(str(path)).load() == ([1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0])
+
+
+def test_torch_files_are_loaded_without_unpickling(tmp_path, monkeypatch):
+    # torch.load with weights_only=False unpickles arbitrary objects. PyTorch is not a dependency,
+    # so a stand-in module records how the loader calls it.
+    calls = []
+
+    def fake_load(path, **kwargs):
+        calls.append(kwargs)
+        return {"X0": [1, 2], "y0": [3, 4], "X1": [5], "y1": [6]}
+
+    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(load=fake_load, Tensor=type("Tensor", (), {})))
+    path = tmp_path / "s.pt"
+    path.write_bytes(b"")
+
+    assert SampleLoader(str(path)).load() == EXPECTED
+    assert calls == [{"map_location": "cpu", "weights_only": True}]
 
 
 def test_csv_missing_column_raises(tmp_path):
