@@ -27,6 +27,7 @@ services:
   # (Docker would otherwise mount an empty folder and the ISR would never become ready.)
   checkpoints:
     image: python:3.13-slim
+    user: nobody   # only needs to look at the files
     volumes:
       - ${ISR_CHECKPOINTS:-../checkpoints}:/checkpoints:ro
     command:
